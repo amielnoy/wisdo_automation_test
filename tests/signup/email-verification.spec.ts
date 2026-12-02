@@ -10,7 +10,7 @@ import { IntakeStartPage } from '../../src/pages/IntakeStartPage';
  * so the suite stays green on machines without inbox access.
  */
 test.describe('Signup — email verification', { tag: '@e2e' }, () => {
-  // Registration (~20s) + inbox wait (up to 60s) + OTP entry must fit, so the mailbox's own
+  // Registration (API, up to ~25s on canary) + inbox wait (up to 60s) + OTP entry must fit, so the mailbox's own
   // "No email arrived" error fires before Playwright's generic test timeout.
   test.describe.configure({ timeout: 120_000 });
 
@@ -21,11 +21,11 @@ test.describe('Signup — email verification', { tag: '@e2e' }, () => {
     await allure.severity(allure.Severity.BLOCKER);
   });
 
-  test('9. a verification email with a 6-digit code is delivered to the new address', async ({ signupFlow, emailVerificationFlow, newUser }) => {
+  test('9. a verification email with a 6-digit code is delivered to the new address', async ({ signupApi, emailVerificationFlow, newUser }) => {
     await allure.story('Verification email');
     const since = new Date(Date.now() - 60_000); // tolerate clock skew between runner and mail server
 
-    await signupFlow.registerNewUser(newUser);
+    await signupApi.register(newUser);
     const email = await emailVerificationFlow.waitForVerificationEmail(newUser.email, since);
 
     await step('Verify sender, subject, expiry notice and 6-digit code', async () => {
@@ -36,28 +36,30 @@ test.describe('Signup — email verification', { tag: '@e2e' }, () => {
     });
   });
 
-  test('10. entering the emailed code verifies the account', async ({ page, signupFlow, emailVerificationFlow, newUser }) => {
+  test('10. entering the emailed code verifies the account', async ({ page, signupApi, emailVerificationFlow, newUser }) => {
     await allure.story('OTP verification');
     const since = new Date(Date.now() - 60_000);
 
-    await signupFlow.registerNewUser(newUser);
+    const { verificationUrl } = await signupApi.register(newUser);
+    await emailVerificationFlow.openVerificationScreen(verificationUrl);
     const email = await emailVerificationFlow.waitForVerificationEmail(newUser.email, since);
     await emailVerificationFlow.verifyWithEmailedCode(email);
 
     await step('Verify the user leaves the OTP screen', async () => {
       await expect(page).not.toHaveURL(VerifyEmailPage.URL, { timeout: 30_000 });
-      await expect(signupFlow.verifyEmailPage.title).toBeHidden();
+      await expect(emailVerificationFlow.verifyEmailPage.title).toBeHidden();
     });
   });
 
-  test('11. a verified user is logged in, gets a room and a provider, and reaches the intake', async ({ page, signupFlow, emailVerificationFlow, onboardingFlow, newUser }) => {
+  test('11. a verified user is logged in, gets a room and a provider, and reaches the intake', async ({ page, signupApi, emailVerificationFlow, onboardingFlow, newUser }) => {
     await allure.story('Full registration');
     // Test 10's worst case (registration + 60s inbox wait) plus the post-verification redirects and the intake.
     test.setTimeout(150_000);
     const since = new Date(Date.now() - 60_000); // tolerate clock skew between runner and mail server
     const { meetProviderPage, intakeStartPage } = onboardingFlow;
 
-    await signupFlow.registerNewUser(newUser);
+    const { verificationUrl } = await signupApi.register(newUser);
+    await emailVerificationFlow.openVerificationScreen(verificationUrl);
     const email = await emailVerificationFlow.waitForVerificationEmail(newUser.email, since);
     await emailVerificationFlow.verifyWithEmailedCode(email);
     const roomId = await onboardingFlow.waitForMeetProvider();

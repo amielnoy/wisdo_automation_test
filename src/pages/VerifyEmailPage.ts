@@ -38,6 +38,11 @@ export class VerifyEmailPage extends BasePage {
     }
   }
 
+  /** Opens the screen at a full URL: it only works with the account's email and one-time tokens in the query. */
+  async goto(url: string) {
+    await this.page.goto(url);
+  }
+
   @step('Click "Resend Code"')
   async resendCode() {
     await this.resendButton.click();

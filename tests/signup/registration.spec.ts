@@ -3,7 +3,6 @@ import { test, expect } from '../../src/fixtures/test';
 import { step } from '../../src/utils/step';
 import { buildUser } from '../../src/data/userFactory';
 import { env } from '../../src/config/env';
-import { SignupFlow } from '../../src/flows/SignupFlow';
 import { EmailLinkSentPage } from '../../src/pages/EmailLinkSentPage';
 import { SignupPage } from '../../src/pages/SignupPage';
 import { invalidEmailCases, passwordRuleCases } from '../../src/data/validationCases';
@@ -157,16 +156,11 @@ test.describe('Signup — registration', () => {
     });
   }
 
-  test('7. re-registering an existing email does not reveal the account and sends a link instead of an OTP', async ({ browser, page, signupFlow, newUser }) => {
+  test('7. re-registering an existing email does not reveal the account and sends a link instead of an OTP', async ({ page, signupApi, signupFlow, newUser }) => {
     await allure.story('Duplicate account');
     await allure.severity(allure.Severity.CRITICAL);
 
-    await step('Precondition: an account already exists for the email', async () => {
-      const firstContext = await browser.newContext();
-      const firstRun = new SignupFlow(await firstContext.newPage());
-      await firstRun.registerNewUser(newUser);
-      await firstContext.close();
-    });
+    await signupApi.register(newUser);
 
     await signupFlow.submitForm({ ...newUser, nickname: `${newUser.nickname}2` });
 

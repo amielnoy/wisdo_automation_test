@@ -13,6 +13,13 @@ export class EmailVerificationFlow {
     this.verifyEmailPage = new VerifyEmailPage(page);
   }
 
+  /** Lands on the OTP screen of an account registered via API, where a UI signup would have left the browser. */
+  @step('Open the OTP verification screen')
+  async openVerificationScreen(verificationUrl: string) {
+    await this.verifyEmailPage.goto(verificationUrl);
+    await this.verifyEmailPage.codeInputs.first().waitFor();
+  }
+
   @step('Wait for the verification email to {0}')
   async waitForVerificationEmail(to: string, since: Date): Promise<ReceivedEmail> {
     const email = await this.mailbox.waitForEmail({ to, since });

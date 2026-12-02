@@ -1,4 +1,5 @@
 import { test as base, expect } from '@playwright/test';
+import { SignupApi } from '../api/SignupApi';
 import { SignupFlow } from '../flows/SignupFlow';
 import { EmailVerificationFlow } from '../flows/EmailVerificationFlow';
 import { OnboardingFlow } from '../flows/OnboardingFlow';
@@ -8,6 +9,7 @@ import { SignupUser, buildUser } from '../data/userFactory';
 import { env } from '../config/env';
 
 type Fixtures = {
+  signupApi: SignupApi;
   signupFlow: SignupFlow;
   emailVerificationFlow: EmailVerificationFlow;
   onboardingFlow: OnboardingFlow;
@@ -21,6 +23,11 @@ type Fixtures = {
  * No `new SomePage(page)` boilerplate inside specs.
  */
 export const test = base.extend<Fixtures>({
+  /** Uses the page's request context so cookies set by the API calls are in the browser too. */
+  signupApi: async ({ page }, use) => {
+    await use(new SignupApi(page.request));
+  },
+
   signupFlow: async ({ page }, use) => {
     await use(new SignupFlow(page));
   },

@@ -22,6 +22,7 @@ src/pages/      ← WHERE things are. Locators + atomic actions per screen. No b
 
 test-data/                    JSON cases for the data-driven tests (fields to set + expected results)
 src/data/validationCases.ts   loads and validates the JSON cases
+src/api/SignupApi.ts         API test setup: registers accounts the way the signup page does
 src/data/userFactory.ts       unique test users (Gmail plus-aliases of amielnoy@gmail.com)
 src/fixtures/test.ts          custom Playwright fixtures inject flows, mailbox and test data into tests
 src/utils/step.ts             step(): one API for reported steps, as a @step decorator or a function
@@ -39,6 +40,7 @@ A UI change touches only `pages/`, a flow change only `flows/`, and tests read l
 - **Stable locators:** `testIdAttribute: 'data-qa'` reuses the app's own QA hooks; role-based locators everywhere else. No CSS or XPath.
 - **Web-first assertions** (`toBeVisible`, `toHaveAttribute`, `toHaveURL`) that auto-retry. No manual sleeps.
 - **Test isolation:** every test gets a fresh context and a **never-used email** (`amielnoy+ts<timestamp><rand>@gmail.com`), so tests run in parallel and can be re-run.
+- **API setup for preconditions.** Tests whose subject comes after account creation (7, 9–11) register through the API, and only the behaviour under test runs in the UI. Test 8 still signs up through the form, since that is what it tests.
 - **Fixtures instead of `beforeAll` setup.** Tests that need inbox access **skip** cleanly when `GMAIL_APP_PASSWORD` isn't set.
 - **Data-driven tests** from JSON, validated when the data loads.
 - **Assertions that can fail:** negative checks prove that something did not happen. For example, a blocked submit must send no registration request; an error already on screen doesn't count.

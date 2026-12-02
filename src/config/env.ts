@@ -4,6 +4,9 @@ import 'dotenv/config';
 export const env = {
   baseUrl: process.env.BASE_URL ?? 'https://app.canary.talkspace.com',
   signupPath: process.env.SIGNUP_PATH ?? '/signup/autoswitchpt',
+  // Backends the web app calls (registration, matching session). Used for API test setup.
+  apiUrl: process.env.API_URL ?? 'https://clientapi.canary.talkspace.com',
+  matchApiUrl: process.env.MATCH_API_URL ?? 'https://matchapi.canary.talkspace.com',
 
   // Base identity — each test derives a unique Gmail "plus" alias from it.
   baseEmail: process.env.TEST_EMAIL ?? 'amielnoy@gmail.com',
