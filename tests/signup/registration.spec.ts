@@ -86,10 +86,10 @@ test.describe('Signup — registration', () => {
     await allure.story('Form validation');
     await allure.severity(allure.Severity.NORMAL);
 
-    await signupFlow.signupPage.submit();
+    const registrationSent = await signupFlow.submitAndWatchRegistration();
 
-    await step('Verify the email error is shown and the user stays on signup', async () => {
-      // Wait for the error first so the URL check can't pass before a navigation would have happened.
+    await step('Verify the submit is blocked: no registration request, email error shown, still on signup', async () => {
+      expect(registrationSent, 'POST /v2/registration must not be sent').toBe(false);
       await expect(signupFlow.signupPage.emailError).toBeVisible();
       await expect(page).toHaveURL(SIGNUP_URL);
     });
