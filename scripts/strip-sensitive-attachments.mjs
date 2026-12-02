@@ -1,13 +1,14 @@
 // Removes sensitive Playwright attachments from allure-results before the report is published publicly:
-//  - trace: records typed values (the password) and network traffic (auth tokens)
 //  - error-context: its page snapshot prints password input values in plain text
+// Traces stay, so failed tests can be opened in the report's trace viewer. They do hold the test password
+// (also in .env.example) and the auth tokens of the throwaway canary accounts the tests create.
 // Screenshots and videos stay (the password field is masked in them). Everything remains in the
 // CI "test-results" artifact for debugging.
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = process.argv[2] ?? 'allure-results';
-const isSensitive = (a) => /trace|error-context/i.test(a.name ?? '') || /playwright-trace|zip/i.test(a.type ?? '');
+const isSensitive = (a) => /error-context/i.test(a.name ?? '');
 let removed = 0;
 
 const strip = (node) => {

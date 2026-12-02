@@ -98,7 +98,7 @@ Talkspace sends a **6-digit code** (subject "Verify your email address", from te
 - **Steps everywhere:** `step()` (`src/utils/step.ts`) is one API for reported steps. As a decorator, `@step('Enter email "{0}"')` describes every page and flow action and can include argument values. As a function, `await step('Verify …', async () => …)` groups the assertions in tests. Each test reads as nested business steps, for example "Register new user …" → "Fill the signup form" → "Enter email …".
 - **Labels:** epic → feature → story, severity, owner. The data-driven cases also record their inputs as Allure parameters.
 - **Evidence:** tests 9–10 attach the received verification email as plain text, with links removed.
-- **No secrets in the public report:** Playwright's low-level steps are hidden (`detail: false`) because they echo typed values such as the password. Password steps are titled without the value. Before publishing, `scripts/strip-sensitive-attachments.mjs` removes traces (typed values, auth tokens) and error-context files (their page snapshots print password fields in plain text). Both are still in the CI `test-results` artifact.
+- **No secrets in the public report:** Playwright's low-level steps are hidden (`detail: false`) because they echo typed values such as the password. Password steps are titled without the value. Before publishing, `scripts/strip-sensitive-attachments.mjs` removes error-context files (their page snapshots print password fields in plain text); they are still in the CI `test-results` artifact. Traces of failed tests are published, so they open in the report's trace viewer. They contain the test password (already in `.env.example`) and auth tokens of the throwaway canary accounts the tests create.
 
 ## CI (GitHub Actions)
 
