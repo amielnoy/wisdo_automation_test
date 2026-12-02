@@ -8,7 +8,7 @@ particular the places where the AI's output was wrong and got corrected.
 
 ## Part 1: framework and tests
 
-1. > implement test automation using typescript an playwright use amielnoy@gmail.com as email and amielnoy as nick name use playwright best practices build automation frame work of 3 layest testflow flows and page objects
+1. > implement test automation using typescript an playwright use amielnoy@gmail.com as email and amielnoy as nick name use playwright best practices build automation frame work of 3 layesrs: testflow flows and page objects
 2. > according to the file
 
    *Pointed the AI at the assignment .docx, which defines the target (Talkspace signup) and the 10 tests.*
