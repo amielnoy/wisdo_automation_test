@@ -1,6 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { SignupFlow } from '../flows/SignupFlow';
 import { EmailVerificationFlow } from '../flows/EmailVerificationFlow';
+import { OnboardingFlow } from '../flows/OnboardingFlow';
 import { GmailImapMailbox } from '../utils/mailbox/GmailImapMailbox';
 import { Mailbox } from '../utils/mailbox/Mailbox';
 import { SignupUser, buildUser } from '../data/userFactory';
@@ -9,6 +10,7 @@ import { env } from '../config/env';
 type Fixtures = {
   signupFlow: SignupFlow;
   emailVerificationFlow: EmailVerificationFlow;
+  onboardingFlow: OnboardingFlow;
   mailbox: Mailbox;
   newUser: SignupUser;
   delayBetweenTests: void;
@@ -30,6 +32,10 @@ export const test = base.extend<Fixtures>({
 
   emailVerificationFlow: async ({ page, mailbox }, use) => {
     await use(new EmailVerificationFlow(page, mailbox));
+  },
+
+  onboardingFlow: async ({ page }, use) => {
+    await use(new OnboardingFlow(page));
   },
 
   newUser: async ({}, use) => {
