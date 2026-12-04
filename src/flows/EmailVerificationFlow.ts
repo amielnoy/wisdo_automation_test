@@ -1,6 +1,7 @@
-import { Page, test } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { VerifyEmailPage } from '../pages/VerifyEmailPage';
 import { Mailbox, ReceivedEmail, extractVerificationCode } from '../utils/mailbox/Mailbox';
+import { attachEmail } from '../utils/mailbox/attachEmail';
 import { step } from '../utils/step';
 
 export class EmailVerificationFlow {
@@ -23,13 +24,7 @@ export class EmailVerificationFlow {
   @step('Wait for the verification email to {0}')
   async waitForVerificationEmail(to: string, since: Date): Promise<ReceivedEmail> {
     const email = await this.mailbox.waitForEmail({ to, since });
-    // Evidence for the report, which is published publicly: plain text with links removed (tracking/unsubscribe
-    // URLs can carry per-account tokens). The 6-digit code stays: it expires after 10 minutes.
-    const body = email.text.replace(/https?:\/\/\S+/g, '[link removed]');
-    await test.info().attach('verification-email.txt', {
-      body: `From: ${email.from}\nTo: ${email.to}\nSubject: ${email.subject}\nDate: ${email.date.toISOString()}\n\n${body}`,
-      contentType: 'text/plain',
-    });
+    await attachEmail('verification-email.txt', email);
     return email;
   }
 

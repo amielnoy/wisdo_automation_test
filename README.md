@@ -5,8 +5,8 @@
 **Live Allure report:** https://amielnoy.github.io/wisdo_automation_test/
 
 Automated tests for the signup flow at
-`https://app.canary.talkspace.com/signup/autoswitchpt`, covering registration and email verification:
-**10 test definitions, 18 test cases** (tests 5 and 6 are data-driven from JSON).
+`https://app.canary.talkspace.com/signup/autoswitchpt`, covering registration, email verification and login:
+**15 test definitions, 23 test cases** (tests 5 and 6 are data-driven from JSON).
 
 ## Architecture: 3 layers
 
@@ -14,11 +14,15 @@ Automated tests for the signup flow at
 tests/          ← WHAT we verify. Arrange/Act/Assert only. The only place with expect().
   signup/
     registration.spec.ts        (tests 1–8; 5 and 6 are data-driven)
-    email-verification.spec.ts  (tests 9–10)
+    email-verification.spec.ts  (tests 9–11)
+  login/
+    login.spec.ts               (tests 12–15)
 src/flows/      ← HOW a user achieves a goal. Composes page actions into journeys. No assertions.
-  SignupFlow.ts, EmailVerificationFlow.ts
+  SignupFlow.ts, EmailVerificationFlow.ts, OnboardingFlow.ts, LoginFlow.ts, TwoFactorFlow.ts
 src/pages/      ← WHERE things are. Locators + atomic actions per screen. No business logic.
-  BasePage.ts, SignupPage.ts, VerifyEmailPage.ts (OTP screen), EmailLinkSentPage.ts (duplicate signup)
+  BasePage.ts, SignupPage.ts, VerifyEmailPage.ts (OTP screen), EmailLinkSentPage.ts (duplicate signup, unverified login),
+  MeetProviderPage.ts, IntakeStartPage.ts, LoginPage.ts,
+  TwoFactorVerifyPage.ts (login code), HomePage.ts (logged-in app shell)
 
 test-data/                    JSON cases for the data-driven tests (fields to set + expected results)
 src/data/validationCases.ts   loads and validates the JSON cases
@@ -40,7 +44,7 @@ A UI change touches only `pages/`, a flow change only `flows/`, and tests read l
 - **Stable locators:** `testIdAttribute: 'data-qa'` reuses the app's own QA hooks; role-based locators everywhere else. No CSS or XPath.
 - **Web-first assertions** (`toBeVisible`, `toHaveAttribute`, `toHaveURL`) that auto-retry. No manual sleeps.
 - **Test isolation:** every test gets a fresh context and a **never-used email** (`amielnoy+ts<timestamp><rand>@gmail.com`), so tests run in parallel and can be re-run.
-- **API setup for preconditions.** Tests whose subject comes after account creation (7, 9–11) register through the API, and only the behaviour under test runs in the UI. Test 8 still signs up through the form, since that is what it tests.
+- **API setup for preconditions.** Tests whose subject comes after account creation (7, 9–13, 15) register through the API, and only the behaviour under test runs in the UI. Test 8 still signs up through the form, since that is what it tests. Test 15 logs in with a complete account (`onboardedUser`): the email is verified through the API with the code from the real inbox, the first login is done through the API, and the setup fails unless the account and its room are complete. The login tests register in a separate request context, so the browser starts logged out.
 - **Fixtures instead of `beforeAll` setup.** Tests that need inbox access **skip** cleanly when `GMAIL_APP_PASSWORD` isn't set.
 - **Data-driven tests** from JSON, validated when the data loads.
 - **Assertions that can fail:** negative checks prove that something did not happen. For example, a blocked submit must send no registration request; an error already on screen doesn't count.
@@ -64,7 +68,7 @@ npm run allure:generate && npm run allure:open   # Allure report
 
 ### Email verification setup
 
-Tests 9–10 read the real Gmail inbox over IMAP. Enable 2FA on the Google account, create an
+Tests 9–11 and 15 read the real Gmail inbox over IMAP. Enable 2FA on the Google account, create an
 **App Password**, and put it in `.env` as `GMAIL_APP_PASSWORD`. Without it, those tests are skipped.
 
 ## Test list
@@ -81,6 +85,11 @@ Tests 9–10 read the real Gmail inbox over IMAP. Enable 2FA on the Google accou
 | 8 | Valid signup → OTP screen (6 inputs, resend, address shown) | e2e |
 | 9 | Verification email (sender, subject, 6-digit code) delivered to the alias | e2e |
 | 10 | Entering the emailed code verifies the account | e2e |
+| 11 | A verified user is logged in to the app with the registered room matched to a provider | e2e |
+| 12 | A registered user's credentials are accepted; an unverified account is sent to link verification | e2e |
+| 13 | A wrong password is rejected with "Invalid email or password." (auth returns 401) | negative |
+| 14 | An email with no account gets the same error and status as a wrong password | negative |
+| 15 | A verified user logs in: password accepted → emailed login code (2FA) → home screen | e2e |
 
 ## Data-driven tests
 
@@ -97,7 +106,7 @@ Talkspace sends a **6-digit code** (subject "Verify your email address", from te
 
 - **Steps everywhere:** `step()` (`src/utils/step.ts`) is one API for reported steps. As a decorator, `@step('Enter email "{0}"')` describes every page and flow action and can include argument values. As a function, `await step('Verify …', async () => …)` groups the assertions in tests. Each test reads as nested business steps, for example "Register new user …" → "Fill the signup form" → "Enter email …".
 - **Labels:** epic → feature → story, severity, owner. The data-driven cases also record their inputs as Allure parameters.
-- **Evidence:** tests 9–10 attach the received verification email as plain text, with links removed.
+- **Evidence:** tests 9–11 attach the received verification email, and test 15 the login code email, as plain text, with links removed.
 - **No secrets in the public report:** Playwright's low-level steps are hidden (`detail: false`) because they echo typed values such as the password. Password steps are titled without the value. Before publishing, `scripts/strip-sensitive-attachments.mjs` removes error-context files (their page snapshots print password fields in plain text); they are still in the CI `test-results` artifact. Traces of failed tests are published, so they open in the report's trace viewer. They contain the test password (already in `.env.example`) and auth tokens of the throwaway canary accounts the tests create.
 
 ## CI (GitHub Actions)
@@ -111,7 +120,7 @@ Talkspace sends a **6-digit code** (subject "Verify your email address", from te
 - **Artifacts:** the Playwright HTML report on every run; traces and videos when a test fails.
 - Actions are on their current majors (Node 24 runtime): `checkout@v7`, `setup-node@v7`, `upload-artifact@v7`, `upload-pages-artifact@v5`, `deploy-pages@v5`.
 
-To run tests 9–10 in CI, add the Gmail App Password as the repository secret `GMAIL_APP_PASSWORD` (Settings → Secrets and variables → Actions). From a terminal, pipe the value in. Inside a non-interactive shell, a bare `gh secret set` saves an **empty** secret, and tests 9–10 then skip silently:
+To run tests 9–11 and 15 in CI, add the Gmail App Password as the repository secret `GMAIL_APP_PASSWORD` (Settings → Secrets and variables → Actions). From a terminal, pipe the value in. Inside a non-interactive shell, a bare `gh secret set` saves an **empty** secret, and those tests then skip silently:
 
 ```bash
 grep '^GMAIL_APP_PASSWORD=' .env | cut -d= -f2- | tr -d ' \n' | gh secret set GMAIL_APP_PASSWORD
@@ -119,12 +128,17 @@ grep '^GMAIL_APP_PASSWORD=' .env | cut -d= -f2- | tr -d ' \n' | gh secret set GM
 
 ## Verification status
 
-All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Every locator, message and expected result was taken from the live app: the DOM, the snapshots and screenshots of real runs, or live checks through the Playwright MCP. The data-driven tests were mutation-checked: wrong expectations in the JSON make them fail, and the registration-request detector catches a real submit.
+All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Every locator, message and expected result was taken from the live app: the DOM, the snapshots and screenshots of real runs, or live checks through the Playwright MCP. The data-driven tests were mutation-checked: wrong expectations in the JSON make them fail, and the registration-request detector catches a real submit. Login tests 12–15 pass locally (not yet run in CI). Mutation checks: test 12 fails when it logs in with a wrong password, test 15 fails when it enters a wrong login code, and its setup fails when the registered room is missing from the account. Test 11 fails when it looks for a room other than the registered one.
 
 ## Findings from the runs
 
 - **Duplicate signup is not reported as an error.** Re-registering an existing email routes to `/email-verification/sent` ("We sent an email with a verification link") instead of the OTP screen. This prevents account enumeration. Test 7 asserts this behavior; confirm with the team that it is intended.
 - **Two verification mechanisms:** new accounts get a 6-digit OTP, while duplicate signups get a verification link.
+- **Logging in to an unverified account is accepted, then asks for verification.** `POST /v3/2fa/auth` returns 200 and the app routes to `/email-verification/sent` (the link screen, not the OTP), the same screen as a duplicate signup.
+- **A verified account logging in from a new browser must enter a code sent by email (2FA).** `POST /v3/2fa/auth` returns 200, the app goes to `/2fa/verify`, and an email titled "One time login password" carries the 6-digit code. The screen submits itself after the last digit (`POST /v3/2fa/verify` → 200, with `rememberDevice`), then lands on `/home`.
+- **Canary has no onboarding for new accounts (since 2026-12-04).** After email verification the app polls `GET /v3/clients/{id}/onboarding`, gets 404 each time and stays on `/home`, so meet-your-provider never opens. Test 11 stops at the home screen and checks the room through the rooms response the app loads; the provider introduction and the intake are left out until canary serves onboarding again. `POST …/onboarding/meet-provider` returns 400 even with a valid login. The account itself is complete: email verified, a room matched to a provider, the free messaging plan.
+- **The home screen of a new account can spin for a long time on canary,** and one nav item reads "Schedule" on some runs and "Sessions" on others. Test 15 checks only the app shell (Home, Messages, Account).
+- **Login doesn't enumerate accounts:** a wrong password and an unknown email both get 401 and "Invalid email or password.".
 - **Misleading email validation copy.** A malformed address (`amielnoy@gmail`) shows "Please enter an email.", the same message as an empty field.
 - **Email validation is split between browser and app.** The form has no `novalidate`, so most malformed addresses get the browser's native message, not the app's. The user sees two different styles of error for the same kind of mistake.
 - **Two password rules:** under 8 characters → "Password must be at least 8 characters."; 8 or more but guessable (e.g. `12345678`, `Passw0rd!`) → "Password not secure enough…". Both block the submit.
@@ -133,4 +147,4 @@ All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Ev
 
 ## Not covered (next candidates)
 
-An expired or incorrect OTP code, Resend Code, Update email, the non-US country path, the link in the duplicate-signup email, and whether the strength score updates if the nickname changes after the password was typed.
+An expired or incorrect OTP code, an incorrect login code, "Remember me" skipping the login code next time, Resend Code, Update email, the non-US country path, the link in the duplicate-signup email, and whether the strength score updates if the nickname changes after the password was typed.

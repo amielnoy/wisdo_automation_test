@@ -31,12 +31,12 @@ export class GmailImapMailbox implements Mailbox {
     private readonly pollTimeoutMs = 15_000,
   ) {}
 
-  async waitForEmail({ to, since, timeoutMs = 60_000 }: { to: string; since: Date; timeoutMs?: number }): Promise<ReceivedEmail> {
+  async waitForEmail({ to, since, subject, timeoutMs = 60_000 }: { to: string; since: Date; subject?: string; timeoutMs?: number }): Promise<ReceivedEmail> {
     const deadline = Date.now() + timeoutMs;
     let lastError: unknown;
     while (Date.now() < deadline) {
       try {
-        const email = await this.poll(to, since, Math.min(this.pollTimeoutMs, deadline - Date.now()));
+        const email = await this.poll(to, since, subject, Math.min(this.pollTimeoutMs, deadline - Date.now()));
         if (email) return email;
       } catch (e) {
         if (e instanceof ImapLoginError) throw e;
@@ -45,11 +45,11 @@ export class GmailImapMailbox implements Mailbox {
       await new Promise((r) => setTimeout(r, Math.max(0, Math.min(this.pollIntervalMs, deadline - Date.now()))));
     }
     const reason = lastError ? ` (last poll failed: ${lastError instanceof Error ? lastError.message : lastError})` : '';
-    throw new Error(`No email to ${to} arrived within ${timeoutMs}ms${reason}`);
+    throw new Error(`No email to ${to}${subject ? ` with subject "${subject}"` : ''} arrived within ${timeoutMs}ms${reason}`);
   }
 
   /** One search on a fresh connection, abandoned (socket closed) if it runs past `budgetMs`. */
-  private async poll(to: string, since: Date, budgetMs: number): Promise<ReceivedEmail | undefined> {
+  private async poll(to: string, since: Date, subject: string | undefined, budgetMs: number): Promise<ReceivedEmail | undefined> {
     const client = new ImapFlow({
       host: 'imap.gmail.com',
       port: 993,
@@ -63,14 +63,14 @@ export class GmailImapMailbox implements Mailbox {
       timer = setTimeout(() => reject(new Error(`IMAP poll exceeded ${budgetMs}ms`)), budgetMs);
     });
     try {
-      return await Promise.race([this.findLatest(client, to, since), timeout]);
+      return await Promise.race([this.findLatest(client, to, since, subject), timeout]);
     } finally {
       clearTimeout(timer);
       client.close(); // no-op after a clean logout; tears down the socket of a stalled poll
     }
   }
 
-  private async findLatest(client: ImapFlow, to: string, since: Date): Promise<ReceivedEmail | undefined> {
+  private async findLatest(client: ImapFlow, to: string, since: Date, subject?: string): Promise<ReceivedEmail | undefined> {
     try {
       await client.connect();
     } catch (e: any) {
@@ -85,7 +85,8 @@ export class GmailImapMailbox implements Mailbox {
       const allMail = folders.find((f) => f.specialUse === '\\All')?.path ?? 'INBOX';
       const lock = await client.getMailboxLock(allMail);
       try {
-        const uids = await client.search({ gmraw: `from:team@talkspace.com to:${to} newer_than:1d` }, { uid: true });
+        const subjectFilter = subject ? ` subject:"${subject}"` : '';
+        const uids = await client.search({ gmraw: `from:team@talkspace.com to:${to}${subjectFilter} newer_than:1d` }, { uid: true });
         if (!uids || uids.length === 0) return undefined;
         const latest = await client.fetchOne(String(uids[uids.length - 1]), { source: true }, { uid: true });
         if (!latest || !latest.source) return undefined;
