@@ -62,7 +62,7 @@ test.describe('Login', () => {
     });
   });
 
-  test('15. a verified user logs in with the emailed login code and reaches the home screen', { tag: '@e2e' }, async ({ page, loginFlow, twoFactorFlow, verifiedUser }) => {
+  test('15. a verified user logs in with the emailed login code and reaches the home screen', { tag: '@e2e' }, async ({ page, loginFlow, twoFactorFlow, onboardedUser }) => {
     await allure.story('Successful login');
     await allure.severity(allure.Severity.BLOCKER);
     // Registration (~25s) and two inbox waits (up to 60s each: signup code, then login code) plus the redirects.
@@ -70,7 +70,7 @@ test.describe('Login', () => {
     const { twoFactorVerifyPage, homePage } = twoFactorFlow;
 
     const since = new Date(Date.now() - 60_000); // tolerate clock skew; the subject filter skips the signup email
-    const authStatus = await loginFlow.logIn(verifiedUser.email, verifiedUser.password);
+    const authStatus = await loginFlow.logIn(onboardedUser.email, onboardedUser.password);
     await twoFactorFlow.waitForChallenge();
 
     await step('Verify the password is accepted and a login code is asked for', async () => {
@@ -79,7 +79,7 @@ test.describe('Login', () => {
       await expect(twoFactorVerifyPage.codeInputs).toHaveCount(6);
     });
 
-    const email = await twoFactorFlow.waitForLoginCodeEmail(verifiedUser.email, since);
+    const email = await twoFactorFlow.waitForLoginCodeEmail(onboardedUser.email, since);
     const verifyStatus = await twoFactorFlow.verifyWithEmailedCode(email);
     await twoFactorFlow.waitForHome();
 

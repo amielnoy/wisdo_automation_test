@@ -14,6 +14,14 @@ export interface RegisteredUser extends SignupUser {
   verificationUrl: string;
 }
 
+/** The fields of GET /v2/clients/{id} and GET /v2/clients/{id}/rooms that show how far an account is set up. */
+export interface AccountSetup {
+  /** "verified" once the emailed code is accepted (observed on canary). */
+  emailVerificationStatus: string;
+  /** Observed on canary right after verification: one room, `isMatched: true`, the provider's id in `therapistID`. */
+  rooms: { roomID: number; therapistID: number | null; isMatched: boolean }[];
+}
+
 /**
  * Test setup through the APIs the signup page itself calls, for tests whose subject comes after account creation.
  * Request bodies copied from the signup page's own requests on canary. Like the flows: actions, no assertions.
@@ -56,9 +64,10 @@ export class SignupApi {
   /**
    * What the OTP screen sends when the last digit is entered. `otpToken` comes from the account's verification URL.
    * Request body copied from the OTP screen's own request on canary.
+   * Returns the login link the screen then opens (…/login#firstEmailVerification=true&tlt=…), for `logInWithLink`.
    */
   @step('Precondition: verify {0.email} via API')
-  async verifyEmail(user: RegisteredUser, code: string): Promise<void> {
+  async verifyEmail(user: RegisteredUser, code: string): Promise<string> {
     const otpToken = new URL(user.verificationUrl).searchParams.get('otpToken');
     const response = await this.request.post(`${env.apiUrl}/v2/auth/email-verification/otp`, {
       headers: { origin: env.baseUrl },
@@ -67,6 +76,38 @@ export class SignupApi {
     if (!response.ok()) {
       throw new Error(`POST /v2/auth/email-verification/otp for ${user.email} returned ${response.status()}: ${await response.text()}`);
     }
+    return (await response.json()).data.redirectUrl;
+  }
+
+  /**
+   * The first login, which the login page does by itself when it opens the link from `verifyEmail`: it exchanges the
+   * link's one-time token (`tlt`) for an access token. Request copied from the login page's own request on canary.
+   */
+  @step('Precondition: first login via API')
+  async logInWithLink(loginUrl: string): Promise<string> {
+    const tlt = new URLSearchParams(new URL(loginUrl).hash.slice(1)).get('tlt');
+    const response = await this.request.post(`${env.apiUrl}/v2/auth/tlt`, {
+      headers: { origin: env.baseUrl, authorization: `Bearer ${tlt}` },
+      data: { userType: 'CLIENT', platform: 'web-client', version: '1.0.0' },
+    });
+    if (!response.ok()) {
+      throw new Error(`POST /v2/auth/tlt returned ${response.status()}: ${await response.text()}`);
+    }
+    return (await response.json()).data.access;
+  }
+
+  /** The account and rooms as the home screen loads them after login. */
+  @step('Precondition: read the account setup of {0.email} via API')
+  async getAccountSetup(user: RegisteredUser, accessToken: string): Promise<AccountSetup> {
+    const headers = { origin: env.baseUrl, authorization: `Bearer ${accessToken}` };
+    const get = async (path: string) => {
+      const response = await this.request.get(`${env.apiUrl}${path}`, { headers });
+      if (!response.ok()) throw new Error(`GET ${path} returned ${response.status()}: ${await response.text()}`);
+      return (await response.json()).data;
+    };
+    const client = await get(`/v2/clients/${user.userId}`);
+    const rooms = await get(`/v2/clients/${user.userId}/rooms`);
+    return { emailVerificationStatus: client.emailVerificationStatus, rooms };
   }
 
   /**

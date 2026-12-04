@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import { RegisteredUser, SignupApi } from '../api/SignupApi';
+import { AccountSetup, RegisteredUser, SignupApi } from '../api/SignupApi';
 import { SignupFlow } from '../flows/SignupFlow';
 import { EmailVerificationFlow } from '../flows/EmailVerificationFlow';
 import { OnboardingFlow } from '../flows/OnboardingFlow';
@@ -20,7 +20,7 @@ type Fixtures = {
   mailbox: Mailbox;
   newUser: SignupUser;
   registeredUser: RegisteredUser;
-  verifiedUser: RegisteredUser;
+  onboardedUser: RegisteredUser;
   delayBetweenTests: void;
 };
 
@@ -77,17 +77,25 @@ export const test = base.extend<Fixtures>({
   },
 
   /**
-   * Like `registeredUser`, with the email verified via API using the code from the real inbox. Needs the mailbox, so
-   * tests that use it skip when GMAIL_APP_PASSWORD isn't set. The browser starts logged out.
+   * Like `registeredUser`, set up as far as canary allows: the email verified via API with the code from the real
+   * inbox, the first login done, and the account checked to be complete (see `missingSetup`). The provider
+   * introduction (meet-your-provider) is not done: since 2026-12-04 canary has no onboarding for new accounts
+   * (GET /v3/clients/{id}/onboarding → 404, POST …/onboarding/meet-provider → 400).
+   * Needs the mailbox, so tests that use it skip when GMAIL_APP_PASSWORD isn't set. The browser starts logged out.
    */
-  verifiedUser: async ({ playwright, mailbox, newUser }, use) => {
+  onboardedUser: async ({ playwright, mailbox, newUser }, use) => {
     const since = new Date(Date.now() - 60_000); // tolerate clock skew between runner and mail server
     const request = await playwright.request.newContext();
     try {
       const api = new SignupApi(request);
       const user = await api.register(newUser);
       const email = await mailbox.waitForEmail({ to: user.email, since, subject: 'Verify your email address' });
-      await api.verifyEmail(user, extractVerificationCode(email));
+      const loginUrl = await api.verifyEmail(user, extractVerificationCode(email));
+      const setup = await api.getAccountSetup(user, await api.logInWithLink(loginUrl));
+      const missing = missingSetup(user, setup);
+      if (missing.length > 0) {
+        throw new Error(`${user.email} is not fully set up: ${missing.join('; ')}\n${JSON.stringify(setup)}`);
+      }
       await use(user);
     } finally {
       await request.dispose();
@@ -106,5 +114,21 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
 });
+
+/**
+ * What a complete account must have before a test logs in with it. Returns one line per missing part, so a broken
+ * precondition fails the setup with the reason instead of failing the test later on a screen that won't load.
+ */
+function missingSetup(user: RegisteredUser, setup: AccountSetup): string[] {
+  const missing: string[] = [];
+  if (setup.emailVerificationStatus !== 'verified') {
+    missing.push(`email is "${setup.emailVerificationStatus}", not "verified"`);
+  }
+  // The room registration created, not just any room: a second room would mean the app re-created the account's room.
+  const room = setup.rooms.find((r) => r.roomID === user.roomId);
+  if (!room) missing.push(`room ${user.roomId} from the registration is not in the account's rooms`);
+  else if (!room.isMatched || room.therapistID == null) missing.push(`room ${user.roomId} is not matched to a provider`);
+  return missing;
+}
 
 export { expect };

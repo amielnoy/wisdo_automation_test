@@ -44,7 +44,7 @@ A UI change touches only `pages/`, a flow change only `flows/`, and tests read l
 - **Stable locators:** `testIdAttribute: 'data-qa'` reuses the app's own QA hooks; role-based locators everywhere else. No CSS or XPath.
 - **Web-first assertions** (`toBeVisible`, `toHaveAttribute`, `toHaveURL`) that auto-retry. No manual sleeps.
 - **Test isolation:** every test gets a fresh context and a **never-used email** (`amielnoy+ts<timestamp><rand>@gmail.com`), so tests run in parallel and can be re-run.
-- **API setup for preconditions.** Tests whose subject comes after account creation (7, 9–13, 15) register through the API, and only the behaviour under test runs in the UI. Test 8 still signs up through the form, since that is what it tests. Test 15 also verifies the email through the API, with the code from the real inbox. The login tests register in a separate request context, so the browser starts logged out.
+- **API setup for preconditions.** Tests whose subject comes after account creation (7, 9–13, 15) register through the API, and only the behaviour under test runs in the UI. Test 8 still signs up through the form, since that is what it tests. Test 15 logs in with a complete account (`onboardedUser`): the email is verified through the API with the code from the real inbox, the first login is done through the API, and the setup fails unless the account and its room are complete. The login tests register in a separate request context, so the browser starts logged out.
 - **Fixtures instead of `beforeAll` setup.** Tests that need inbox access **skip** cleanly when `GMAIL_APP_PASSWORD` isn't set.
 - **Data-driven tests** from JSON, validated when the data loads.
 - **Assertions that can fail:** negative checks prove that something did not happen. For example, a blocked submit must send no registration request; an error already on screen doesn't count.
@@ -128,7 +128,7 @@ grep '^GMAIL_APP_PASSWORD=' .env | cut -d= -f2- | tr -d ' \n' | gh secret set GM
 
 ## Verification status
 
-All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Every locator, message and expected result was taken from the live app: the DOM, the snapshots and screenshots of real runs, or live checks through the Playwright MCP. The data-driven tests were mutation-checked: wrong expectations in the JSON make them fail, and the registration-request detector catches a real submit. Login tests 12–15 pass locally (not yet run in CI). Mutation checks: test 12 fails when it logs in with a wrong password, and test 15 fails when it enters a wrong login code.
+All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Every locator, message and expected result was taken from the live app: the DOM, the snapshots and screenshots of real runs, or live checks through the Playwright MCP. The data-driven tests were mutation-checked: wrong expectations in the JSON make them fail, and the registration-request detector catches a real submit. Login tests 12–15 pass locally (not yet run in CI). Mutation checks: test 12 fails when it logs in with a wrong password, test 15 fails when it enters a wrong login code, and its setup fails when the registered room is missing from the account.
 
 ## Findings from the runs
 
@@ -136,6 +136,7 @@ All 18 test cases pass locally and in CI (latest CI run: 18 passed, 0 flaky). Ev
 - **Two verification mechanisms:** new accounts get a 6-digit OTP, while duplicate signups get a verification link.
 - **Logging in to an unverified account is accepted, then asks for verification.** `POST /v3/2fa/auth` returns 200 and the app routes to `/email-verification/sent` (the link screen, not the OTP), the same screen as a duplicate signup.
 - **A verified account logging in from a new browser must enter a code sent by email (2FA).** `POST /v3/2fa/auth` returns 200, the app goes to `/2fa/verify`, and an email titled "One time login password" carries the 6-digit code. The screen submits itself after the last digit (`POST /v3/2fa/verify` → 200, with `rememberDevice`), then lands on `/home`.
+- **Canary has no onboarding for new accounts (since 2026-12-04).** After email verification the app polls `GET /v3/clients/{id}/onboarding`, gets 404 each time and stays on `/home`, so meet-your-provider never opens and test 11 fails. `POST …/onboarding/meet-provider` returns 400 even with a valid login. The account itself is complete: email verified, a room matched to a provider, the free messaging plan.
 - **The home screen of a new account can spin for a long time on canary,** and one nav item reads "Schedule" on some runs and "Sessions" on others. Test 15 checks only the app shell (Home, Messages, Account).
 - **Login doesn't enumerate accounts:** a wrong password and an unknown email both get 401 and "Invalid email or password.".
 - **Misleading email validation copy.** A malformed address (`amielnoy@gmail`) shows "Please enter an email.", the same message as an empty field.
