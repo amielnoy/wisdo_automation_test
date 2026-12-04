@@ -14,12 +14,19 @@ export interface RegisteredUser extends SignupUser {
   verificationUrl: string;
 }
 
+/** The fields of a room in GET /v2/clients/{id}/rooms that show whether it has a provider. */
+export interface Room {
+  roomID: number;
+  therapistID: number | null;
+  isMatched: boolean;
+}
+
 /** The fields of GET /v2/clients/{id} and GET /v2/clients/{id}/rooms that show how far an account is set up. */
 export interface AccountSetup {
   /** "verified" once the emailed code is accepted (observed on canary). */
   emailVerificationStatus: string;
   /** Observed on canary right after verification: one room, `isMatched: true`, the provider's id in `therapistID`. */
-  rooms: { roomID: number; therapistID: number | null; isMatched: boolean }[];
+  rooms: Room[];
 }
 
 /**
