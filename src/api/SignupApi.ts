@@ -54,6 +54,22 @@ export class SignupApi {
   }
 
   /**
+   * What the OTP screen sends when the last digit is entered. `otpToken` comes from the account's verification URL.
+   * Request body copied from the OTP screen's own request on canary.
+   */
+  @step('Precondition: verify {0.email} via API')
+  async verifyEmail(user: RegisteredUser, code: string): Promise<void> {
+    const otpToken = new URL(user.verificationUrl).searchParams.get('otpToken');
+    const response = await this.request.post(`${env.apiUrl}/v2/auth/email-verification/otp`, {
+      headers: { origin: env.baseUrl },
+      data: { email: user.email, otpKey: code, otpToken },
+    });
+    if (!response.ok()) {
+      throw new Error(`POST /v2/auth/email-verification/otp for ${user.email} returned ${response.status()}: ${await response.text()}`);
+    }
+  }
+
+  /**
    * What the signup page does on load: opens a matching session, which sets the `_ts` cookie on .talkspace.com and
    * is sent with the registration. Done here so the browser holds the same session a UI signup leaves behind.
    * Not proven necessary: when added, canary was failing onboarding for UI signups too, so it couldn't be compared.

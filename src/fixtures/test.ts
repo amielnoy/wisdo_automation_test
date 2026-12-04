@@ -1,10 +1,12 @@
 import { test as base, expect } from '@playwright/test';
-import { SignupApi } from '../api/SignupApi';
+import { RegisteredUser, SignupApi } from '../api/SignupApi';
 import { SignupFlow } from '../flows/SignupFlow';
 import { EmailVerificationFlow } from '../flows/EmailVerificationFlow';
 import { OnboardingFlow } from '../flows/OnboardingFlow';
+import { LoginFlow } from '../flows/LoginFlow';
+import { TwoFactorFlow } from '../flows/TwoFactorFlow';
 import { GmailImapMailbox } from '../utils/mailbox/GmailImapMailbox';
-import { Mailbox } from '../utils/mailbox/Mailbox';
+import { Mailbox, extractVerificationCode } from '../utils/mailbox/Mailbox';
 import { SignupUser, buildUser } from '../data/userFactory';
 import { env } from '../config/env';
 
@@ -13,8 +15,12 @@ type Fixtures = {
   signupFlow: SignupFlow;
   emailVerificationFlow: EmailVerificationFlow;
   onboardingFlow: OnboardingFlow;
+  loginFlow: LoginFlow;
+  twoFactorFlow: TwoFactorFlow;
   mailbox: Mailbox;
   newUser: SignupUser;
+  registeredUser: RegisteredUser;
+  verifiedUser: RegisteredUser;
   delayBetweenTests: void;
 };
 
@@ -45,8 +51,47 @@ export const test = base.extend<Fixtures>({
     await use(new OnboardingFlow(page));
   },
 
+  loginFlow: async ({ page }, use) => {
+    await use(new LoginFlow(page));
+  },
+
+  twoFactorFlow: async ({ page, mailbox }, use) => {
+    await use(new TwoFactorFlow(page, mailbox));
+  },
+
   newUser: async ({}, use) => {
     await use(buildUser());
+  },
+
+  /**
+   * An account registered via API in its own request context, not `page.request`: the browser must not get the
+   * registration's session cookie, so it starts logged out, like a returning user's.
+   */
+  registeredUser: async ({ playwright, newUser }, use) => {
+    const request = await playwright.request.newContext();
+    try {
+      await use(await new SignupApi(request).register(newUser));
+    } finally {
+      await request.dispose();
+    }
+  },
+
+  /**
+   * Like `registeredUser`, with the email verified via API using the code from the real inbox. Needs the mailbox, so
+   * tests that use it skip when GMAIL_APP_PASSWORD isn't set. The browser starts logged out.
+   */
+  verifiedUser: async ({ playwright, mailbox, newUser }, use) => {
+    const since = new Date(Date.now() - 60_000); // tolerate clock skew between runner and mail server
+    const request = await playwright.request.newContext();
+    try {
+      const api = new SignupApi(request);
+      const user = await api.register(newUser);
+      const email = await mailbox.waitForEmail({ to: user.email, since, subject: 'Verify your email address' });
+      await api.verifyEmail(user, extractVerificationCode(email));
+      await use(user);
+    } finally {
+      await request.dispose();
+    }
   },
 
   /**
