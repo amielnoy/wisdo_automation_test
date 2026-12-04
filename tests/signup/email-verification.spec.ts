@@ -51,7 +51,9 @@ test.describe('Signup — email verification', { tag: '@e2e' }, () => {
     });
   });
 
-  test('11. a verified user is logged in, gets a room and a provider, and reaches the intake', async ({ page, signupApi, emailVerificationFlow, onboardingFlow, newUser }) => {
+  // fixme since 2026-12-04: canary has no onboarding for new accounts (GET /v3/clients/{id}/onboarding → 404), so
+  // meet-your-provider never opens. See "Findings from the runs" in the README. Remove once canary serves it again.
+  test.fixme('11. a verified user is logged in, gets a room and a provider, and reaches the intake', async ({ page, signupApi, emailVerificationFlow, onboardingFlow, newUser }) => {
     await allure.story('Full registration');
     // Test 10's worst case (registration + 60s inbox wait) plus the post-verification redirects and the intake.
     test.setTimeout(150_000);
